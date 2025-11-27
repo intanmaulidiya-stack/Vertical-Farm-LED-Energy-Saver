@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Vertical Farm LED - Visualisasi Tanaman</title>
+
+  <!-- Load Chart.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+
+  <style>
+    /* Background gambar rektorat IPB sebagai latar halaman */
+    body {
+      margin: 0;
+      padding: 20px;
+      font-family: Arial, sans-serif;
+      transition: background-color 0.3s, color 0.3s;
+
+      /* Ganti nama file berikut dengan nama foto rektorat IPB Anda */
+      background-image: url('backround.jpeg');
+      background-repeat: no-repeat;
+      background-size: cover;
+      background-attachment: fixed;
+      background-position: center center;
+
+      /* Warna overlay / filter supaya tulisan tetap terlihat kontras */
+      position: relative;
+      z-index: 0;
+      color: #232a30;
+    }
+
+    /* Overlay gelap transparan di atas background supaya teks jelas */
+    body::before {
+      content: "";
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(180, 207, 186, 0.534);
+      z-index: -1;
+    }
+
+    /* Warna dan tema untuk mode terang dan gelap */
+    :root {
+      --color-primary: #138044;
+      --color-secondary: #f0f4f8;
+      --color-background: transparent;
+      --color-text: #fffcfc;
+      --color-box-bg: rgba(82, 155, 79, 0.815);
+    }
+
+    [data-theme="dark"] {
+      --color-background: transparent;
+      --color-text: #297a3ecc;
+      --color-box-bg: rgba(13, 14, 13, 0.7);
+    }
+
+    /* Override background agar panel tetap transparan */
+    html,
+    .metrics,
+    .plant-info,
+    .chart-container,
+    .team-container,
+    .description-box {
+      background: var(--color-box-bg);
+      border-radius: 12px;
+      padding: 20px 25px;
+      box-shadow: 0 4px 15px rgb(0 0 0 / 0.5);
+      transition: background-color 0.3s, color 0.3s;
+      color: var(--color-text);
+      max-width: 100%;
+    }
+
+    /* Style teks dan heading */
+    body,
+    h1,
+    p,
+    small {
+      color: var(--color-text);
+      margin: 0;
+    }
+
+    h1 {
+      color: var(--color-secondary);
+      margin-bottom: 15px;
+      text-shadow: 1px 1px 3px rgba(0, 0, 0, 0.7);
+    }
+
+    /* Kotak deskripsi */
+    .description-box {
+      margin-bottom: 25px;
+      max-width: 100%;
+    }
+
+    .description-box p {
+      font-size: 1.05rem;
+      line-height: 1.6;
+      margin-bottom: 10px;
+    }
+
+    .description-box p:last-child {
+      margin-bottom: 0;
+    }
+
+    /* Tombol pilih tanaman */
+    .btn-container {
+      margin-bottom: 20px;
+    }
+
+    button.plant-btn {
+      cursor: pointer;
+      margin: 0 10px 10px 0;
+      padding: 10px 18px;
+      font-size: 16px;
+      background: var(--color-primary);
+      color: white;
+      border: none;
+      border-radius: 5px;
+      transition: background 0.3s;
+      box-shadow: 0px 4px 6px rgba(0, 0, 0, 0.3);
+    }
+
+    button.plant-btn.active,
+    button.plant-btn:hover {
+      background: var(--color-secondary);
+      color: #222;
+      box-shadow: 0px 4px 12px rgba(12, 12, 12, 0.7);
+    }
+
+    /* Layout utama */
+    .content-wrapper {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 30px;
+      justify-content: center;
+    }
+
+    /* Statistik Metrik */
+    .metrics {
+      min-width: 320px;
+      max-width: 700px;
+      flex: 1 1 700px;
+      display: flex;
+      justify-content: space-around;
+      text-align: center;
+    }
+
+    .metric-box {
+      flex: 1;
+      margin: 0 10px;
+    }
+
+    .metric-box h2 {
+      margin: 0;
+      font-size: 28px;
+      color: var(--color-primary);
+      text-shadow: 1px 1px 3px rgb(10, 10, 10);
+    }
+
+    .metric-box p {
+      margin: 4px 0 0;
+      font-weight: 600;
+      color: var(--color-text);
+    }
+
+    .metric-box small {
+      display: block;
+      font-weight: normal;
+      font-style: italic;
+      margin-top: 4px;
+      color: var(--color-text);
+      opacity: 0.8;
+    }
+
+    /* Info Tanaman */
+    .plant-info {
+      max-width: 700px;
+      flex: 1 1 700px;
+      display: flex;
+      gap: 25px;
+      color: var(--color-text);
+      flex-direction: column;
+    }
+
+    .plant-photo {
+      width: 100%;
+      max-height: 320px;
+      border-radius: 15px;
+      object-fit: cover;
+      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.7);
+      margin-bottom: 15px;
+    }
+
+    /* Animasi berkedip untuk tombol tanaman ketika diklik */
+    @keyframes blink {
+      0%, 50% { opacity: 1; }
+      51%, 100% { opacity: 0; }
+    }
+
+    .plant-btn.blink {
+      animation: blink 0.6s infinite;
+    }
+
+    /* Animasi scale dan pulse untuk nama tanaman */
+    @keyframes scalePulse {
+      0% {
+        transform: scale(1);
+        opacity: 1;
+      }
+      50% {
+        transform: scale(1.1);
+        opacity: 0.8;
+      }
+      100% {
+        transform: scale(1);
+        opacity: 1;
+      }
+    }
+
+    #plantName.animate {
+      animation: scalePulse 0.6s infinite;
+    }
+
+    .plant-desc {
+      width: 100%;
+      padding-top: 0;
+    }
+
+    .plant-desc h3 {
+      margin-top: 0;
+      color: var(--color-secondary);
+      text-shadow: 1px 1px 4px rgba(0, 0, 0, 0.6);
+    }
+
+    .plant-desc p {
+      font-size: 1.05rem;
+      line-height: 1.4;
+      margin-bottom: 15px;
+    }
+
+    /* Kotak link YouTube khusus */
+    .youtube-link-box {
+      margin-top: 10px;
+      padding: 12px 15px;
+      border-radius: 10px;
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.25);
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 600;
+      font-size: 1rem;
+      cursor: pointer;
+      text-decoration: none;
+      color: white;
+      user-select: none;
+
+      /* Latar hijau */
+      background: #0e7c2f;
+      border: 2px solid #a3f48f;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
+
+    .youtube-link-box:hover {
+      filter: brightness(0.9);
+      text-decoration: underline;
+    }
+
+    /* Emoji icon */
+    .youtube-link-box::before {
+      content: "📥";
+      font-size: 1.3rem;
+    }
+
+    /* Container chart */
+    #chartContainer {
+      max-width: 700px;
+      width: 100%;
+      margin: auto;
+      color: var(--color-text);
+    }
+
+    /* Tim pembuat */
+    .team-container {
+      margin-top: 40px;
+      max-width: 920px;
+      flex: 1 1 920px;
+      color: var(--color-text);
+    }
+
+    .team-container h2 {
+      color: var(--color-secondary);
+      text-align: center;
+      margin-bottom: 25px;
+      text-shadow: 1px 1px 3px rgba(0, 0, 0, 0.6);
+    }
+
+    .team-grid {
+      display: flex;
+      justify-content: center;
+      gap: 40px;
+      flex-wrap: wrap;
+    }
+
+    .team-member {
+      background: var(--color-box-bg);
+      border-radius: 15px;
+      box-shadow: 0 6px 18px rgb(0 0 0 / 0.5);
+      max-width: 200px;
+      padding: 15px;
+      text-align: center;
+      transition: background-color 0.3s;
+    }
+
+    .team-member img {
+      width: 160px;
+      height: 160px;
+      border-radius: 50%;
+      object-fit: cover;
+      margin-bottom: 15px;
+      box-shadow: 0 0 10px rgba(0, 0, 0, 0.8);
+    }
+
+    .team-member p {
+      margin: 0;
+      font-weight: 600;
+      font-size: 1.1rem;
+      color: var(--color-text);
+    }
+
+    .team-member a {
+      color: #3498db;
+      font-size: 0.9rem;
+      text-decoration: none;
+      display: block;
+      margin-top: 5px;
+    }
+
+    .team-member a:hover {
+      text-decoration: underline;
+    }
+
+    /* ===== ANIMASI UNIK DAN WOW ===== */
+
+    /* Animasi judul floating dengan glow */
+    @keyframes floatingGlow {
+      0%, 100% {
+        transform: translateY(0px);
+        text-shadow: 0 0 20px rgba(19, 128, 68, 0.8), 0 0 40px rgba(19, 128, 68, 0.4);
+      }
+      50% {
+        transform: translateY(-10px);
+        text-shadow: 0 0 30px rgba(19, 128, 68, 1), 0 0 60px rgba(19, 128, 68, 0.6);
+      }
+    }
+
+    h1 {
+      animation: floatingGlow 3s ease-in-out infinite;
+    }
+
+    /* Animasi deskripsi fade-in dengan slide dari kiri */
+    @keyframes slideInLeft {
+      from {
+        opacity: 0;
+        transform: translateX(-50px);
+      }
+      to {
+        opacity: 1;
+        transform: translateX(0);
+      }
+    }
+
+    .description-box {
+      animation: slideInLeft 0.8s ease-out;
+    }
+
+    /* Animasi metrik box dengan hover effect glow */
+    @keyframes metricGlow {
+      0%, 100% {
+        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+      }
+      50% {
+        box-shadow: 0 4px 25px rgba(19, 128, 68, 0.6), 0 0 20px rgba(19, 128, 68, 0.3);
+      }
+    }
+
+    .metric-box {
+      transition: transform 0.3s ease;
+    }
+
+    .metric-box:hover {
+      transform: translateY(-8px);
+      animation: metricGlow 1.5s ease-in-out;
+    }
+
+    /* Animasi counter untuk metrik */
+    @keyframes counterPulse {
+      0% {
+        transform: scale(1);
+        color: var(--color-primary);
+      }
+      50% {
+        transform: scale(1.15);
+        color: #f0f4f8;
+      }
+      100% {
+        transform: scale(1);
+        color: var(--color-primary);
+      }
+    }
+
+    .metric-box h2 {
+      transition: all 0.3s ease;
+    }
+
+    .metric-box:hover h2 {
+      animation: counterPulse 0.6s ease-in-out;
+    }
+
+    /* Animasi foto tanaman dengan zoom dan rotate subtle */
+    @keyframes zoomRotate {
+      0% {
+        transform: scale(1) rotate(0deg);
+        filter: brightness(1);
+      }
+      50% {
+        filter: brightness(1.1);
+      }
+      100% {
+        transform: scale(1.05) rotate(1deg);
+        filter: brightness(1);
+      }
+    }
+
+    .plant-photo {
+      transition: all 0.5s ease;
+    }
+
+    .plant-info:hover .plant-photo {
+      animation: zoomRotate 2s ease-in-out infinite;
+    }
+
+    /* Animasi shine effect pada card */
+    @keyframes shine {
+      0% {
+        background-position: -1000px 0;
+      }
+      100% {
+        background-position: 1000px 0;
+      }
+    }
+
+    .metrics,
+    .plant-info,
+    .chart-container {
+      position: relative;
+      overflow: hidden;
+    }
+
+    .metrics::before,
+    .plant-info::before,
+    .chart-container::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: -1000px;
+      width: 1000px;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+      animation: shine 3s infinite;
+    }
+
+    /* Animasi team member cards bounce */
+    @keyframes cardBounce {
+      0%, 100% {
+        transform: translateY(0);
+      }
+      50% {
+        transform: translateY(-10px);
+      }
+    }
+
+    .team-member {
+      animation: cardBounce 2s ease-in-out infinite;
+      transition: all 0.3s ease;
+    }
+
+    .team-member:hover {
+      transform: translateY(-15px) !important;
+      box-shadow: 0 10px 30px rgba(19, 128, 68, 0.4);
+    }
+
+    .team-member img {
+      transition: transform 0.5s ease;
+    }
+
+    .team-member:hover img {
+      transform: scale(1.1) rotate(-5deg);
+    }
+
+    /* Animasi chart bar dengan stagger */
+    @keyframes barGrow {
+      from {
+        opacity: 0;
+        transform: scaleY(0);
+      }
+      to {
+        opacity: 1;
+        transform: scaleY(1);
+      }
+    }
+
+    #chartContainer {
+      animation: slideInLeft 0.8s ease-out 0.2s backwards;
+    }
+
+    /* Animasi button dengan ripple effect */
+    @keyframes ripple {
+      0% {
+        box-shadow: 0 0 0 0 rgba(240, 244, 248, 0.7);
+      }
+      70% {
+        box-shadow: 0 0 0 10px rgba(240, 244, 248, 0);
+      }
+      100% {
+        box-shadow: 0 0 0 0 rgba(240, 244, 248, 0);
+      }
+    }
+
+    button.plant-btn {
+      position: relative;
+      overflow: hidden;
+    }
+
+    button.plant-btn.active::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 100%;
+      height: 100%;
+      background: rgba(255, 255, 255, 0.3);
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      animation: ripple 0.6s ease-out;
+    }
+
+    /* Animasi youtube link dengan hover effect */
+    .youtube-link-box {
+      position: relative;
+      transition: all 0.3s ease;
+      overflow: hidden;
+    }
+
+    @keyframes youtubeShine {
+      0% {
+        transform: translateX(-100%);
+      }
+      100% {
+        transform: translateX(100%);
+      }
+    }
+
+    .youtube-link-box::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: -100%;
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3), transparent);
+      animation: youtubeShine 2s infinite;
+    }
+
+    .youtube-link-box:hover {
+      transform: scale(1.05);
+      letter-spacing: 1px;
+    }
+
+    /* Animasi emoji celebration */
+    @keyframes emojiFloat {
+      0% {
+        transform: translateY(100vh) rotate(0deg);
+        opacity: 1;
+      }
+      100% {
+        transform: translateY(-100vh) rotate(360deg);
+        opacity: 0;
+      }
+    }
+
+    @keyframes sprinkleFloat {
+      0% {
+        transform: translate(0, 100vh) rotate(0deg);
+        opacity: 1;
+      }
+      100% {
+        transform: translate(var(--tx), -100vh) rotate(360deg);
+        opacity: 0;
+      }
+    }
+
+    .emoji-celebration {
+      position: fixed;
+      font-size: 3rem;
+      z-index: 9999;
+      pointer-events: none;
+      animation: emojiFloat 3s ease-in forwards;
+    }
+
+    .sprinkle-celebration {
+      position: fixed;
+      font-size: 2rem;
+      z-index: 9998;
+      pointer-events: none;
+      animation: sprinkleFloat 3s ease-in forwards;
+    }
+
+    /* Responsive */
+    @media (max-width: 768px) {
+      .content-wrapper {
+        flex-direction: column;
+        align-items: center;
+      }
+
+      .metrics,
+      .plant-info,
+      .team-container,
+      .description-box {
+        max-width: 100%;
+        flex: none;
+      }
+
+      .plant-info {
+        flex-direction: column;
+      }
+
+      .plant-photo,
+      .plant-desc {
+        width: 100%;
+      }
+    }
+  </style>
+
+</head>
+
+<body>
+
+  <h1>Vertical Farm LED Energy Saver</h1>
+
+  <div class="description-box" aria-label="Deskripsi Vertical Farm LED Energy Saver">
+    <p>Vertical Farm LED Energy Saver adalah teknologi bercocok tanam modern yang memanfaatkan sistem tanam bertingkat di dalam ruangan dengan lampu LED sebagai sumber cahaya utama. Meski berada di ruang sempit atau di dalam gedung, tanaman tetap bisa tumbuh sehat karena LED-nya bisa diatur warna, intensitas, sampai jadwal nyalanya.</p>
+    <p>Kalau kamu pernah lihat kebun indoor dengan lampu ungu-ungu aesthetic, yup… itu dia LED grow light yang lagi populer. Bedanya, di sistem ini kita nggak cuma bikin tanaman tumbuh, tapi juga mencari kombinasi cahaya yang paling efisien yang bisa menghemat energi hingga 15% tanpa menurunkan hasil panen.</p>
+    <p>Penasaran gimana caranya bisa sehemat itu? Yuk, cari tahu lebih lanjut di bawah ini!</p>
+  </div>
+
+  <button id="btnDarkMode" class="btn-toggle-darkmode">Toggle Dark Mode</button>
+
+  <div class="btn-container" id="plantButtons"></div>
+
+  <div class="content-wrapper">
+
+    <!-- Statistik Metrik -->
+    <section class="metrics" aria-label="Statistik Metrik Tanaman">
+      <div class="metric-box">
+        <h2 id="totalYield">-</h2>
+        <p>Total Yield</p>
+        <small>Jumlah total hasil panen tanaman (dalam satuan tertentu, misalnya kg/ha).</small>
+      </div>
+      <div class="metric-box">
+        <h2 id="lossPercentage">-</h2>
+        <p>Loss Percentage</p>
+        <small>Persentase kehilangan hasil panen dibandingkan potensi maksimal.</small>
+      </div>
+      <div class="metric-box">
+        <h2 id="totalRevenue">-</h2>
+        <p>Total Revenue</p>
+        <small>Total pendapatan dari panen tanaman dalam periode tertentu.</small>
+      </div>
+      <div class="metric-box">
+        <h2 id="forecastNextMonth">-</h2>
+        <p>Forecast Next Month</p>
+        <small>Perkiraan hasil atau pendapatan untuk bulan berikutnya.</small>
+      </div>
+    </section>
+
+    <!-- Info Tanaman dengan foto dan Fun Fact -->
+    <section class="plant-info" aria-label="Informasi Tanaman dan Foto">
+      <img id="plantPhoto" class="plant-photo" src="" alt="Foto tanaman" />
+      <div class="plant-desc">
+        <h3 id="plantName">-</h3>
+        <p id="plantFunFact">Pilih tanaman untuk melihat deskripsi dan fakta menarik.</p>
+        <!-- Kotak Link YouTube akan dibuat dan ditempel di sini oleh JS -->
+      </div>
+    </section>
+
+    <!-- Chart LED -->
+    <section id="chartContainer" aria-label="Visualisasi Kualitas LED Tanaman">
+      <canvas id="ledChart"></canvas>
+    </section>
+
+  </div>
+
+  <!-- Tim Pembuat -->
+  <section class="team-container" aria-label="Tim Pembuat Web">
+    <h2>Tim Pembuat</h2>
+    <div class="team-grid">
+      <div class="team-member" tabindex="0">
+        <img src="intan.jpeg" alt="Foto Intan Maulidiya" />
+        <p>
+          Intan Maulidiya
+          <span style="background: linear-gradient(to right, oklch(0% 0 0)); display: block; margin: 5px 0; padding: 5px; border-radius: 5px; color: white; font-weight: bold;">Pergi ke kampus melabrak mantan - Hai! Aku Intan</span>
+          <a href="https://instagram.com/intannmaulidiya" target="_blank" rel="noopener">instagram.com/intannmaulidiya</a>
+        </p>
+      </div>
+      <div class="team-member" tabindex="0">
+        <img src="karyn.jpeg" alt="Foto Karyn Rahmaninsya" />
+        <p>
+          Karyn Rahmaninsya
+          <span style="background: linear-gradient(to right, rgb(0, 0, 0)); display: block; margin: 5px 0; padding: 5px; border-radius: 5px; color: white; font-weight: bold;">Pergi ke pasar membeli lilin - Hai! Aku Karyn</span>
+          <a href="https://instagram.com/karynrahmaninsya" target="_blank" rel="noopener">instagram.com/karynrahmaninsya</a>
+        </p>
+      </div>
+      <div class="team-member" tabindex="0">
+        <img src="adi.jpeg" alt="Foto Adi Mijaya" />
+        <p>
+          Adi Mijaya
+          <span style="background: linear-gradient(to right, rgb(0, 0, 0)); display: block; margin: 5px 0; padding: 5px; border-radius: 5px; color: white; font-weight: bold;">Main ke sawah melihat padi - Hai! Aku Adi</span>
+          <a href="https://instagram.com/adimjy17" target="_blank" rel="noopener">instagram.com/adimjy17</a>
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    // Data lengkap tanaman dengan metrik, foto, funfact dan link youtube
+    const plantData = {
+      "Arugula": {
+        totalYield: 960,
+        lossPercentage: -17.88,
+        totalRevenue: 35620,
+        forecastNextMonth: 149.63,
+        funFact: "Arugula merupakan salah satu tanaman berdaun hijau yang banyak dikonsumsi sebagai selada. Daunnya punya rasa khas sedikit pedas, sedikit peppery, tapi tetap ringan terutama saat daunnya masih muda. Sayuran ini sering jadi pelengkap salad, pasta, atau menu ala Eropa karena aromanya yang unik dan segarnya bikin hidangan jadi lebih \"hidup\". Kalau kamu sering makan salad cafe atau masakan Western, pasti nggak asing lagi sama arugula. Selain enak dan menambah tekstur, tanaman hijau satu ini juga kaya nutrisi dan punya beberapa fakta menarik yang jarang diketahui orang. Daripada semakin penasaran, yuk intip fakta-faktanya di bawah ini!",
+        photo: "arugula.jpeg",
+        emoji: "🥬",
+        chartData: {
+          labels: ["High Red", "Warm Spectrum"],
+          values: [144, 192],
+          colors: ['#e74c3c', '#34495e']
+        },
+        youtubeUrl: "https://youtu.be/veel2QMC-Xc?si=U3rl-HKSNlchypWH"
+      },
+      "Bok Choy": {
+        totalYield: 1160,
+        lossPercentage: 25.79,
+        totalRevenue: 43740,
+        forecastNextMonth: 218.85,
+        funFact: "Bok choy atau pakcoy adalah sayuran hijau yang banyak digunakan dalam berbagai masakan Asia. Bentuknya kecil, batangnya renyah, dan daunnya lembut banget saat dimasak. Rasanya juga mild, jadi cocok dengan berbagai bumbu, mulai dari tumisan bawang, kuah-kuahan, sampai hidangan ala restoran Chinese food. Kalau kamu sering makan capcay, mie kuah, atau tumis sayuran, pasti kamu sering ketemu sama pakcoy. Nggak cuma enak, sayuran satu ini juga kaya vitamin A, C, dan kalsium, lho. Dan yang lebih menarik lagi, pakcoy punya beberapa fakta unik yang bikin kamu makin penasaran. Yuk, cek fakta-faktanya di bawah ini!",
+        photo: "bok choy.jpeg",
+        emoji: "🥬",
+        chartData: {
+          labels: ["Balanced", "Warm Spectrum", "High Red", "High Blue"],
+          values: [119, 149, 177, 122],
+          colors: ['#3498db', '#34495e', '#e74c3c', '#2980b9']
+        },
+        youtubeUrl: "https://youtu.be/kpAWG2FD-dk?si=gmlSw29_sLlm9ezp"
+      },
+      "Kale": {
+        totalYield: 1190,
+        lossPercentage: 203.79,
+        totalRevenue: 41960,
+        forecastNextMonth: 229.54,
+        funFact: "Kale adalah sayuran hijau berdaun tebal yang dikenal sebagai salah satu \"superfood\" karena kandungan nutrisinya yang melimpah. Rasanya sedikit earthy dengan tekstur yang lebih keras dibanding selada biasa. Kalau kamu pernah lihat makanan sehat ala influencer atau juice bar, kemungkinan besar kale ada di dalamnya. Sayuran ini nggak cuma bikin tubuh lebih sehat, tapi juga punya berbagai keunikan yang jarang disadari banyak orang. Penasaran apa aja hal menarik dari kale? Yuk, lihat fakta-faktanya di bawah ini!",
+        photo: "kale.jpeg",
+        emoji: "🥬",
+        chartData: {
+          labels: ["Warm Spectrum", "Cool White", "High Blue", "High Red"],
+          values: [132, 208, 166, 185],
+          colors: ['#34495e', '#7f8c8d', '#2980b9', '#e74c3c']
+        },
+        youtubeUrl: "https://youtu.be/WugOFl2foYo?si=lb3dzoHkTbB7FZg3"
+      },
+      "Lettuce": {
+        totalYield: 1270,
+        lossPercentage: -14.14,
+        totalRevenue: 46650,
+        forecastNextMonth: 262.70,
+        funFact: "Lettuce adalah sayuran berdaun renyah yang sering banget dipakai untuk salad, sandwich, burger, dan kebab. Warnanya segar, teksturnya crunchy, dan rasa ringannya bikin dia jadi sayuran favorit yang hampir selalu ada di dapur restoran maupun rumah. Kalau kamu penyuka makanan segar atau suka masakan yang \"crunchy-crunchy segar\", pasti udah akrab sama lettuce. Selain gampang diolah, sayuran ini juga ringan banget dimakan. Yuk, cari tahu lebih banyak di bagian fakta-faktanya di bawah ini!",
+        photo: "lettuce.jpeg",
+        emoji: "🥬",
+        chartData: {
+          labels: ["Warm Spectrum", "Balanced", "High Blue"],
+          values: [143, 152, 98],
+          colors: ['#34495e', '#3498db', '#2980b9']
+        },
+        youtubeUrl: "https://youtu.be/gXREw6ukER8?si=ztN2dkvN-F906kp5"
+      },
+      "Spinach": {
+        totalYield: 1580,
+        lossPercentage: -6.11,
+        totalRevenue: 51430,
+        forecastNextMonth: 403.79,
+        funFact: "Spinach adalah sayuran hijau lembut yang sering dipakai dalam berbagai jenis masakan seperti tumis, sup, omelet, hingga smoothie. Rasanya mild, teksturnya halus, dan gampang banget layu saat dimasak, tapi justru itu yang bikin bayam jadi fleksibel dan cocok untuk banyak hidangan. Kalau kamu suka makan makanan sehat atau makanan rumahan, nama bayam pasti sudah familiar. Selain harganya terjangkau, bayam juga kaya nutrisi penting seperti zat besi dan vitamin A. Menariknya, bayam punya beberapa fakta seru yang mungkin bikin kamu mikir, \"Oh, ternyata gitu ya bayam!\" Yuk, cek fakta-faktanya di bawah ini!",
+        photo: "spinach.jpeg",
+        emoji: "🥬",
+        chartData: {
+          labels: ["Warm Spectrum", "High Blue", "Cool White"],
+          values: [175, 109, 91],
+          colors: ['#34495e', '#2980b9', '#7f8c8d']
+        },
+        youtubeUrl: "https://youtu.be/x62LjKgLOXg?si=dhdFcwBdH4wC3wtM"
+      }
+    };
+
+    const btnContainer = document.getElementById('plantButtons');
+    const totalYieldEl = document.getElementById('totalYield');
+    const lossPercentageEl = document.getElementById('lossPercentage');
+    const totalRevenueEl = document.getElementById('totalRevenue');
+    const forecastNextMonthEl = document.getElementById('forecastNextMonth');
+    const plantPhotoEl = document.getElementById('plantPhoto');
+    const plantNameEl = document.getElementById('plantName');
+    const plantFunFactEl = document.getElementById('plantFunFact');
+    let currentPlant = null;
+    let ledChart = null;
+
+    // Fungsi untuk membuat celebration emoji dan sprinkles
+    function triggerCelebration(emoji) {
+      const sprinkleEmojis = ['✨', '💚', '🌿', '🍃', '💫'];
+      
+      // Buat emoji sayuran
+      for (let i = 0; i < 30; i++) {
+        setTimeout(function() {
+          const emojiEl = document.createElement('div');
+          emojiEl.classList.add('emoji-celebration');
+          emojiEl.textContent = emoji;
+          emojiEl.style.left = Math.random() * 100 + '%';
+          emojiEl.style.bottom = '-50px';
+          document.body.appendChild(emojiEl);
+          
+          setTimeout(() => emojiEl.remove(), 3000);
+        }, i * 100);
+      }
+      
+      // Buat sprinkles hijau
+      for (let i = 0; i < 50; i++) {
+        setTimeout(function() {
+          const sprinkle = document.createElement('div');
+          sprinkle.classList.add('sprinkle-celebration');
+          sprinkle.textContent = sprinkleEmojis[Math.floor(Math.random() * sprinkleEmojis.length)];
+          sprinkle.style.left = Math.random() * 100 + '%';
+          sprinkle.style.bottom = '-50px';
+          sprinkle.style.setProperty('--tx', (Math.random() * 200 - 100) + 'px');
+          sprinkle.style.color = '#138044';
+          document.body.appendChild(sprinkle);
+          
+          setTimeout(() => sprinkle.remove(), 3000);
+        }, i * 80);
+      }
+    }
+
+    // Buat tombol tanaman
+    for (const plant in plantData) {
+      const btn = document.createElement('button');
+      btn.classList.add('plant-btn');
+      btn.textContent = plant;
+      btn.addEventListener('click', function() {
+        // Tambahkan animasi berkedip pada tombol (terus menerus)
+        btn.classList.add('blink');
+        
+        // Trigger celebration
+        const data = plantData[plant];
+        triggerCelebration(data.emoji);
+        
+        selectPlant(plant, btn);
+      });
+      btnContainer.appendChild(btn);
+    }
+
+    // Pilih tanaman dan update UI
+    function selectPlant(plant, btn) {
+      if (currentPlant === plant) return;
+      currentPlant = plant;
+
+      // Update tombol active dan hapus blink dari tombol lain
+      const allBtns = btnContainer.querySelectorAll('.plant-btn');
+      allBtns.forEach(b => {
+        b.classList.remove('active');
+        b.classList.remove('blink');
+      });
+      btn.classList.add('active');
+
+      const data = plantData[plant];
+      totalYieldEl.textContent = data.totalYield.toLocaleString();
+      lossPercentageEl.textContent = data.lossPercentage.toFixed(2) + '%';
+      totalRevenueEl.textContent = data.totalRevenue.toLocaleString();
+      forecastNextMonthEl.textContent = data.forecastNextMonth.toFixed(2);
+      plantPhotoEl.src = data.photo;
+      plantPhotoEl.alt = 'Foto tanaman ' + plant;
+      plantNameEl.textContent = plant;
+      
+      // Tambahkan animasi berkedip pada nama tanaman
+      plantNameEl.classList.remove('animate');
+      void plantNameEl.offsetWidth; // Trigger reflow untuk restart animation
+      plantNameEl.classList.add('animate');
+      
+      plantFunFactEl.textContent = data.funFact;
+
+      updateChart(data.chartData);
+
+      // Tambah kotak link Youtube di bawah funFact, kotak terpisah dengan style unik
+      // Bersihkan dulu yg lama jika ada
+      const oldYoutubeBox = document.querySelector('.youtube-link-box');
+      if (oldYoutubeBox) {
+        oldYoutubeBox.remove();
+      }
+
+      if (data.youtubeUrl) {
+        const youtubeBox = document.createElement('a');
+        youtubeBox.href = data.youtubeUrl;
+        youtubeBox.target = '_blank';
+        youtubeBox.rel = 'noopener noreferrer';
+        youtubeBox.classList.add('youtube-link-box');
+        youtubeBox.textContent = '🎥 Yuk intip fakta-faktanya!';
+
+        // Pasang setelah funFact <p>
+        plantFunFactEl.parentNode.appendChild(youtubeBox);
+      }
+    }
+
+    // Update Chart.js
+    function updateChart(chartData) {
+      if (ledChart) {
+        ledChart.destroy();
+      }
+      const ctx = document.getElementById('ledChart').getContext('2d');
+      ledChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: chartData.labels,
+          datasets: [{
+            label: 'Kualitas LED (Quality Score)',
+            data: chartData.values,
+            backgroundColor: chartData.colors,
+            borderRadius: 5,
+            borderWidth: 1,
+            borderColor: '#333'
+          }]
+        },
+        options: {
+          responsive: true,
+          scales: {
+            y: {
+              beginAtZero: true
+            }
+          },
+          plugins: {
+            legend: {
+              display: false
+            },
+            tooltip: {
+              enabled: true
+            }
+          }
+        }
+      });
+    }
+
+    // Toggle dark mode
+    const btnDarkMode = document.getElementById('btnDarkMode');
+    btnDarkMode.addEventListener('click', function() {
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      document.documentElement.setAttribute('data-theme', isDark ? 'light' : 'dark');
+    });
+
+    // Default: pilih tanaman pertama
+    window.addEventListener('load', function() {
+      const firstBtn = btnContainer.children[0];
+      if (firstBtn) {
+        firstBtn.click();
+      }
+    });
+  </script>
+
+</body>
+
+</html>
